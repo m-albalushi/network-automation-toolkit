@@ -14,7 +14,6 @@
       cisco.ios.ios_facts: # module  that collect info
         gather_subset: hardware #collect only hardware info
 
-
     - name: Run show commands # task 3 run the commands
       cisco.ios.ios_command: #modleu for commands
         commands:
