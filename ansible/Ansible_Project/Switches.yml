@@ -1,48 +1,47 @@
-- name: Backup and collect switch info # top lvl name of paly
-  hosts: switches #  run this paly against list of devcies under name of switches
-  gather_facts: no # skip auto info gathering from devcies these are Cisco not Linux
+- name: Backup and collect switch info
+  hosts: switches # every device listed under [switches] in my inventory
+  gather_facts: no # these are Cisco switches, not servers, so no auto fact gathering
 
   tasks:
-    - name: Backup running config # name of task 1
-      cisco.ios.ios_config: # use ansible module called ios_config under cisco main module of ansible to take device config
-        backup: true # tell ansible to take the back
-        backup_options: # additional settings for backup
-          dir_path: ./backups # save backup in folder called backup
-          filename: "{{ inventory_hostname }}.cfg" # inventory_hostname is an ansible varibel that contains the names of  device in inventory , and save the save the file with hostname liek SW1.cfg
+    - name: Backup running config
+      cisco.ios.ios_config:
+        backup: true # saves the running config
+        backup_options:
+          dir_path: ./backups
+          filename: "{{ inventory_hostname }}.cfg" # file is named after the switch, e.g. SW1.cfg
 
-    - name: Gather hardware facts # task 2 collect device info
-      cisco.ios.ios_facts: # module  that collect info
-        gather_subset: hardware #collect only hardware info
+    - name: Gather hardware facts
+      cisco.ios.ios_facts:
+        gather_subset: hardware # only hardware info, not everything
 
-    - name: Run show commands # task 3 run the commands
-      cisco.ios.ios_command: #modleu for commands
+    - name: Run show commands
+      cisco.ios.ios_command:
         commands:
           - show version
           - show inventory
           - show interfaces status
           - show vlan brief
           - show cdp neighbors
-      register: out # save all commands output in a variabel called out
+      register: out # keep the output so I can save it later
 
-    # Not every switch is a stack, so don't stop if this one fails
-    - name: Check if it is a stack # task 4 sepraet task for stack checking
+    # Not every switch is a stack, so this one is allowed to fail
+    - name: Check if it is a stack
       cisco.ios.ios_command:
         commands:
           - show switch
-      register: stack # save the output of show switch in a variabel called stack
-      failed_when: no  #even if command fails donot stop , and continuse with next task
+      register: stack
+      failed_when: no # if the command isn't supported, just carry on
 
-    # Files are saved on Ubuntu, not on the switch
-    - name: Create info folder # task 5 create a folder
-      file: # general purpose modlue manages files and folders  / you need to specify  where to store them by   delegate_to:
-        path: ./info # folder we want
-        state: directory  #make sure its a folder
-      delegate_to: localhost  #create it in ubuntu not switch
-      run_once: true # do it one time , not once per switch
+    # The files are saved on the Ubuntu server [current running server], not on the switch
+    - name: Create info folder
+      file:
+        path: ./info
+        state: directory
+      delegate_to: localhost # run this on  this server
+      run_once: true # one time only, not once per switch
 
-    - name: Save everything to a text file #task 6 save hardware info in a file
-      copy: # general purpose module that writes in a file
-        content: "{{ (out.stdout + (stack.stdout | default([]))) | join('\n\n==========\n\n') }}" #  the fiel contains info store in 2 varibles out and stack , also seperate them with seperator ========
-        dest: "./info/{{ inventory_hostname }}.txt" # and save the file as switch name per each switch
-      delegate_to: localhost # save them in server not switch
-
+    - name: Save everything to a text file
+      copy:
+        content: "{{ (out.stdout + (stack.stdout | default([]))) | join('\n\n==========\n\n') }}" # all outputs in one file, separated by a line of ====
+        dest: "./info/{{ inventory_hostname }}.txt" # one file per switch
+      delegate_to: localhost
